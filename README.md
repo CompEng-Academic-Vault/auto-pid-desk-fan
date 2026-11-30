@@ -55,6 +55,7 @@ auto-pid-desk-fan/
 │   ├── pinout.md             # Catatan koneksi pin sensor, driver, kipas, daya
 │   └── foto-rakitan/         # Foto bentuk mentah, dudukan, & hasil akhir
 ├── docs/                     # Catatan pengujian & bahan laporan
+│   ├── sketsa-penempatan-fisik.jpg # sketsa prototype 
 │   └── catatan-tim.md        # Langkah & hasil uji perubahan suhu / tuning PID serta Ringkasan progres mingguan (Minggu 1–3)
 └── .gitignore                # Mengabaikan file sementara / sampah sistem
 ```
