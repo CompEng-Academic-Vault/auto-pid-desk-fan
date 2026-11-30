@@ -40,3 +40,19 @@ Alih-alih sekadar menyalakan atau mematikan kipas (*on/off*), sistem ini menggun
 - **Anggota 4:** Skenario pengujian, pencatatan data/grafik, dan dokumentasi/laporan.
 
 ---
+
+## Struktur Isi Repo
+auto-pid-desk-fan/
+├── README.md                 # Ringkasan konsep, pembagian peran, dan cara pakai
+├── firmware/                 # Kode program mikrokontroler (Arduino/ESP32)
+│   ├── 01_test_sensor/       # Kode uji baca suhu saja
+│   ├── 02_test_pwm/          # Kode uji putaran kipas via PWM saja
+│   └── 03_pid_fan_control/   # Kode utama kontrol PID + PWM
+├── hardware/                 # Catatan rangkaian & komponen
+│   ├── komponen.md           # Daftar komponen & estimasi harga
+│   ├── pinout.md             # Catatan koneksi pin sensor, driver, kipas, daya
+│   └── foto-rakitan/         # Foto bentuk mentah, dudukan, & hasil akhir
+├── docs/                     # Catatan pengujian & bahan laporan
+│   ├── skenario-uji.md       # Langkah & hasil uji perubahan suhu / tuning PID
+│   └── catatan-tim.md        # Ringkasan progres mingguan (Minggu 1–3)
+└── .gitignore                # Mengabaikan file sementara / sampah sistem
