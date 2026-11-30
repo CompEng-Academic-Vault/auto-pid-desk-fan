@@ -4,6 +4,24 @@ Dokumen ini diisi secara bertahap mulai dari uji komponen mentah, *tuning* PID, 
 
 ---
 
+## 0. Sketsa Penempatan Fisik (Dudukan & Sensor)
+
+```text
+   Tampak Samping (Di Atas Meja)
+
+      [ Grill Besi ]  [ Kipas 12cm ]  [ Grill Besi ]
+            |               |               |
+            +---------------+---------------+   ---> Arah Hembusan Angin
+                    |               |                (ke area meja / area uji)
+             [ 2x Plat Siku L ]
+      =============================================
+      [      Tutup Box Proyek Elektronik          ]   [ Sensor DHT22 ]
+      [  (Arduino Uno, Breadboard 400 titik,      ]    (Jarak ~15–25 cm di area
+      [   MOSFET IRF520, Jack DC, Saklar On/Off)  ]     aliran udara / meja uji)
+      =============================================
+```
+---
+
 ## Tahap 1: Uji Dasar Sensor & PWM (Minggu 1)
 
 ### 1.1 Uji Pembacaan Sensor Suhu
