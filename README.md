@@ -42,7 +42,6 @@ Alih-alih sekadar menyalakan atau mematikan kipas (*on/off*), sistem ini menggun
 ---
 
 ## Struktur Isi Repo
-## Struktur Isi Repo
 
 ```text
 auto-pid-desk-fan/
