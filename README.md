@@ -42,6 +42,9 @@ Alih-alih sekadar menyalakan atau mematikan kipas (*on/off*), sistem ini menggun
 ---
 
 ## Struktur Isi Repo
+## Struktur Isi Repo
+
+```text
 auto-pid-desk-fan/
 ├── README.md                 # Ringkasan konsep, pembagian peran, dan cara pakai
 ├── firmware/                 # Kode program mikrokontroler (Arduino/ESP32)
@@ -56,3 +59,4 @@ auto-pid-desk-fan/
 │   ├── skenario-uji.md       # Langkah & hasil uji perubahan suhu / tuning PID
 │   └── catatan-tim.md        # Ringkasan progres mingguan (Minggu 1–3)
 └── .gitignore                # Mengabaikan file sementara / sampah sistem
+```
