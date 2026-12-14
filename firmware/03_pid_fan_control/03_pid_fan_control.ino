@@ -1,105 +1,114 @@
 #include <DHT.h>
 
-// --- Konfigurasi Pin ---
-#define DHTPIN 2
-#define DHTTYPE DHT22
-const int FAN_PWM_PIN = 9;
+// --- KONFIGURASI PIN ---
+#define DHTPIN 2          // Pin DATA DHT22 -> Pin D2 Arduino Uno
+#define DHTTYPE DHT22     // Tipe sensor DHT22
+#define FAN_PWM_PIN 9     // Pin SIG/PWM MOSFET IRF520 -> Pin D9 (~PWM) Arduino Uno
 
 DHT dht(DHTPIN, DHTTYPE);
 
-// --- Parameter Kontrol PID (Awal / Draft untuk Tuning) ---
-float setpoint = 26.0; // Target suhu nyaman (°C)
-float kp = 25.0;       // Penguatan proporsional
-float ki = 1.5;        // Penguatan integral
-float kd = 5.0;        // Penguatan derivatif
+// --- PARAMETER TARGET & PENALAAN PID STANDAR (ISA) ---
+// u(t) = Kp * [ e(t) + (1/Ti)*integral(e)dt + Td*(dy/dt) ]
+float setpoint = 29.0;    // Target suhu r(t) dalam derajat Celcius
+double Kp = 65.0;         // Proportional Gain tinggi agar penurunan PWM langsung terasa
+double Ti = 60.0;         // Integral Time (detik) disesuaikan dengan konstanta waktu termal
+double Td = 3.0;          // Derivative Time (detik) sebagai rem prediktif saat suhu turun
 
-// Batas aman PWM kipas (0 - 255)
-const int PWM_MIN_ACTIVE = 70; // Sesuaikan saat uji 02_test_pwm agar kipas tidak macet
-const int PWM_MAX = 255;
+// Konversi otomatis ke bentuk paralel (Ki dan Kd)
+double Ki = (Ti > 0.0) ? (Kp / Ti) : 0.0;
+double Kd = Kp * Td;
 
-// --- Variabel Status PID ---
-float integralTerm = 0.0;
-float prevError = 0.0;
-float prevSuhu = 0.0;
-bool firstRun = true;
+// --- FILTER, ANTI-WINDUP & KOMPENSASI DEADZONE ---
+const double ALPHA_D = 0.65;     // Filter Low-Pass meredam lompatan kuantisasi 0.1 C DHT22
+const double I_MAX = 20.0;       // Plafon kontribusi Integral agar tidak tertahan lama
+const int PWM_MIN_ACTIVE = 65;   // Batas minimum PWM agar kipas DC 12V berputar mulus
 
-unsigned long lastLoopTime = 0;
-const unsigned long loopInterval = 2000; // Interval kontrol 2 detik (2.0 s)
-
-float computePID(float currentTemp, float dtSeconds) {
-  // Untuk pendinginan (kipas): jika suhu > setpoint, error positif -> angin naik
-  float error = currentTemp - setpoint;
-
-  // 1. Komponen Proporsional (P)
-  float pOut = kp * error;
-
-  // 2. Komponen Integral (I) + pembatas anti-windup sederhana
-  integralTerm += error * dtSeconds;
-  integralTerm = constrain(integralTerm, -50.0, 50.0);
-  float iOut = ki * integralTerm;
-
-  // 3. Komponen Derivatif (D)
-  float derivative = 0.0;
-  if (!firstRun && dtSeconds > 0.0) {
-    derivative = (error - prevError) / dtSeconds;
-  }
-  float dOut = kd * derivative;
-
-  prevError = error;
-  prevSuhu = currentTemp;
-  firstRun = false;
-
-  float rawOutput = pOut + iOut + dOut;
-
-  // Jika suhu sudah di bawah atau sama dengan setpoint dan output kecil, matikan kipas
-  if (rawOutput <= 0.0) {
-    return 0.0;
-  }
-
-  // Terapkan batas bawah PWM aktif supaya kipas tidak sekadar berdengung/macet
-  float finalPwm = max(rawOutput, (float)PWM_MIN_ACTIVE);
-  return constrain(finalPwm, 0.0, (float)PWM_MAX);
-}
+// --- VARIABEL INTERNAL PID DISKRIT ---
+double integral = 0.0;
+double lastError = 0.0;
+double lastSuhu = NAN;
+double filteredD = 0.0;
+unsigned long lastTime = 0;
+const unsigned long SAMPLE_TIME_MS = 2000; // Waktu sampling Ts = 2.0 detik
 
 void setup() {
+  Serial.begin(9600);
+  dht.begin();
   pinMode(FAN_PWM_PIN, OUTPUT);
   analogWrite(FAN_PWM_PIN, 0);
-
-  dht.begin();
-  Serial.begin(9600);
-  lastLoopTime = millis();
-
-  Serial.println("=== Sistem Kendali Kipas Meja PID Siap ===");
-  Serial.print("Setpoint: ");
-  Serial.print(setpoint, 1);
-  Serial.println(" C");
 }
 
 void loop() {
   unsigned long now = millis();
-  unsigned long elapsedMs = now - lastLoopTime;
 
-  if (elapsedMs >= loopInterval) {
-    float dt = elapsedMs / 1000.0;
-    lastLoopTime = now;
+  if (now - lastTime >= SAMPLE_TIME_MS) {
+    double dt = (now - lastTime) / 1000.0; // Selang waktu cuplik Ts (detik)
+    lastTime = now;
 
+    // 1. Baca variabel proses y[k] (suhu aktual dari DHT22)
     float suhu = dht.readTemperature();
     if (isnan(suhu)) {
-      Serial.println("Peringatan: pembacaan suhu gagal (NaN), melewati siklus ini.");
+      Serial.println("Gagal membaca sensor DHT22!");
       return;
     }
 
-    int pwmOutput = (int)round(computePID(suhu, dt));
+    if (isnan(lastSuhu)) {
+      lastSuhu = suhu;
+    }
+
+    // 2. Hitung Error: e[k] = y[k] - r[k] (sistem pendingin)
+    double error = suhu - setpoint;
+
+    // 3. Komponen Proportional (P)
+    double P = Kp * error;
+
+    // 4. Komponen Derivative (D): Derivative on Measurement + Low-Pass Filter
+    double rawD = Kd * ((suhu - lastSuhu) / dt);
+    filteredD = (ALPHA_D * filteredD) + ((1.0 - ALPHA_D) * rawD);
+    double D = filteredD;
+
+    // 5. Komponen Integral (I): Trapezoidal (Tustin) + Anti-Windup & Unidirectional Decay
+    if (error < 0.0) {
+      // Suhu sudah lebih dingin dari target: kosongkan integral agar tidak overcooling
+      integral = 0.0;
+    } else if (error == 0.0) {
+      // Tepat di setpoint: luruskan sisa integral perlahan agar tidak tertahan
+      integral *= 0.5;
+    } else {
+      double deltaIntegral = 0.5 * (error + lastError) * dt;
+      double candidateIntegral = integral + deltaIntegral;
+      double maxIntegral = (Ki > 0.0) ? (I_MAX / Ki) : 0.0;
+      candidateIntegral = constrain(candidateIntegral, 0.0, maxIntegral);
+
+      double candidateOutput = P + (Ki * candidateIntegral) + D;
+      if (candidateOutput <= 255.0 || deltaIntegral < 0.0) {
+        integral = candidateIntegral;
+      }
+    }
+    double I = Ki * integral;
+
+    // 6. Total Sinyal Kendali PID & Saturasi Aktuator [0, 255]
+    double outputPID = P + I + D;
+    int pwmOutput = constrain((int)round(outputPID), 0, 255);
+
+    // 7. Linearisasi Deadzone Kipas DC 12V
+    if (pwmOutput > 0) {
+      pwmOutput = map(pwmOutput, 1, 255, PWM_MIN_ACTIVE, 255);
+    }
+
+    // Simpan state iterasi berikutnya
+    lastError = error;
+    lastSuhu = suhu;
+
+    // 8. Kirim sinyal PWM ke MOSFET IRF520
     analogWrite(FAN_PWM_PIN, pwmOutput);
 
-    // Log data ke Serial Monitor untuk memudahkan pencatatan & tuning
-    Serial.print("Suhu: ");
-    Serial.print(suhu, 1);
-    Serial.print(" C | Target: ");
-    Serial.print(setpoint, 1);
-    Serial.print(" C | Error: ");
-    Serial.print(suhu - setpoint, 1);
-    Serial.print(" | PWM: ");
+    // 9. Cetak data untuk Serial Monitor / Serial Plotter
+    Serial.print("Setpoint:");
+    Serial.print(setpoint);
+    Serial.print(",Suhu:");
+    Serial.print(suhu);
+    Serial.print(",PWM:");
     Serial.println(pwmOutput);
   }
 }
